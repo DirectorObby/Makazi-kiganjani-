@@ -1,0 +1,652 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Core Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        ('email' in request.auth.token &&
+          'email_verified' in request.auth.token &&
+          request.auth.token.email == 'obbyitmasters@gmail.com' &&
+          request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        isOptString(data, 'phone', 30) &&
+        data.role in ['tenant', 'landlord', 'admin'] &&
+        data.status in ['active', 'suspended'] &&
+        isOptString(data, 'region', 60) &&
+        isOptString(data, 'district', 60) &&
+        data.language in ['sw', 'en'] &&
+        data.createdAt is timestamp &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidProperty(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 100 &&
+        isOptString(data, 'ownerPhone', 30) &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+        data.description is string && data.description.size() >= 5 && data.description.size() <= 2000 &&
+        data.region is string && data.region.size() >= 2 && data.region.size() <= 60 &&
+        data.district is string && data.district.size() >= 2 && data.district.size() <= 60 &&
+        isOptString(data, 'ward', 60) &&
+        isOptString(data, 'locationText', 160) &&
+        data.houseType is string && data.houseType.size() >= 2 && data.houseType.size() <= 40 &&
+        data.monthlyRentTzs is int && data.monthlyRentTzs > 0 && data.monthlyRentTzs <= 100000000 &&
+        data.roomsCount is int && data.roomsCount >= 1 && data.roomsCount <= 200 &&
+        data.availableRooms is int && data.availableRooms >= 0 && data.availableRooms <= 200 &&
+        isOptString(data, 'imageKey', 60) &&
+        isOptString(data, 'amenities', 400) &&
+        data.published is bool &&
+        data.approvalStatus in ['pending', 'approved', 'rejected'] &&
+        data.createdAt is timestamp &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRoom(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.propertyId is string && data.propertyId.size() >= 1 && data.propertyId.size() <= 128 &&
+        data.published is bool &&
+        data.roomNumber is string && data.roomNumber.size() >= 1 && data.roomNumber.size() <= 30 &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 100 &&
+        data.monthlyRentTzs is int && data.monthlyRentTzs > 0 && data.monthlyRentTzs <= 100000000 &&
+        data.occupied is bool &&
+        isOptString(data, 'description', 500) &&
+        data.createdAt is timestamp &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidApplication(data) {
+      return data.tenantId is string && data.tenantId.size() >= 1 && data.tenantId.size() <= 128 &&
+        data.tenantName is string && data.tenantName.size() >= 1 && data.tenantName.size() <= 100 &&
+        isOptString(data, 'tenantPhone', 30) &&
+        data.landlordId is string && data.landlordId.size() >= 1 && data.landlordId.size() <= 128 &&
+        data.propertyId is string && data.propertyId.size() >= 1 && data.propertyId.size() <= 128 &&
+        data.propertyTitle is string && data.propertyTitle.size() >= 1 && data.propertyTitle.size() <= 120 &&
+        isOptString(data, 'roomTitle', 100) &&
+        data.monthlyRentTzs is int && data.monthlyRentTzs > 0 && data.monthlyRentTzs <= 100000000 &&
+        isOptString(data, 'moveInDate', 40) &&
+        isOptString(data, 'message', 1000) &&
+        data.status in ['pending', 'approved', 'rejected', 'cancelled'] &&
+        data.createdAt is timestamp &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLease(data) {
+      return data.tenantId is string && data.tenantId.size() >= 1 && data.tenantId.size() <= 128 &&
+        data.tenantName is string && data.tenantName.size() >= 1 && data.tenantName.size() <= 100 &&
+        data.landlordId is string && data.landlordId.size() >= 1 && data.landlordId.size() <= 128 &&
+        data.landlordName is string && data.landlordName.size() >= 1 && data.landlordName.size() <= 100 &&
+        data.propertyId is string && data.propertyId.size() >= 1 && data.propertyId.size() <= 128 &&
+        data.propertyTitle is string && data.propertyTitle.size() >= 1 && data.propertyTitle.size() <= 120 &&
+        isOptString(data, 'roomTitle', 100) &&
+        data.monthlyRentTzs is int && data.monthlyRentTzs > 0 && data.monthlyRentTzs <= 100000000 &&
+        data.startDate is string && data.startDate.size() >= 4 && data.startDate.size() <= 40 &&
+        data.endDate is string && data.endDate.size() >= 4 && data.endDate.size() <= 40 &&
+        isOptString(data, 'terms', 2000) &&
+        data.status in ['active', 'ended'] &&
+        data.createdAt is timestamp &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidInvoice(data) {
+      return data.tenantId is string && data.tenantId.size() >= 1 && data.tenantId.size() <= 128 &&
+        data.tenantName is string && data.tenantName.size() >= 1 && data.tenantName.size() <= 100 &&
+        data.landlordId is string && data.landlordId.size() >= 1 && data.landlordId.size() <= 128 &&
+        data.propertyId is string && data.propertyId.size() >= 1 && data.propertyId.size() <= 128 &&
+        data.propertyTitle is string && data.propertyTitle.size() >= 1 && data.propertyTitle.size() <= 120 &&
+        isOptString(data, 'leaseId', 128) &&
+        data.periodLabel is string && data.periodLabel.size() >= 2 && data.periodLabel.size() <= 60 &&
+        data.dueDate is string && data.dueDate.size() >= 4 && data.dueDate.size() <= 40 &&
+        data.amountTzs is int && data.amountTzs > 0 && data.amountTzs <= 100000000 &&
+        data.status in ['unpaid', 'pending_payment', 'paid', 'overdue'] &&
+        isOptString(data, 'lastPaymentRef', 80) &&
+        (!('paidAt' in data) || data.paidAt is timestamp) &&
+        data.createdAt is timestamp &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRentPayment(data) {
+      return data.tenantId is string && data.tenantId.size() >= 1 && data.tenantId.size() <= 128 &&
+        data.tenantName is string && data.tenantName.size() >= 1 && data.tenantName.size() <= 100 &&
+        data.landlordId is string && data.landlordId.size() >= 1 && data.landlordId.size() <= 128 &&
+        data.invoiceId is string && data.invoiceId.size() >= 1 && data.invoiceId.size() <= 128 &&
+        data.propertyTitle is string && data.propertyTitle.size() >= 1 && data.propertyTitle.size() <= 120 &&
+        data.periodLabel is string && data.periodLabel.size() >= 2 && data.periodLabel.size() <= 60 &&
+        data.phoneNumber is string && data.phoneNumber.size() >= 9 && data.phoneNumber.size() <= 20 &&
+        data.provider == 'SELCOM' &&
+        data.channel in ['MPESA', 'TIGOPESA', 'AIRTELMONEY', 'HALOPESA', 'CARD'] &&
+        data.reference is string && data.reference.size() >= 6 && data.reference.size() <= 64 &&
+        data.amountTzs is int && data.amountTzs > 0 && data.amountTzs <= 100000000 &&
+        data.status in ['awaiting_verification', 'completed', 'failed'] &&
+        isOptString(data, 'receiptNumber', 80) &&
+        isOptString(data, 'note', 400) &&
+        data.createdAt is timestamp &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPlan(data) {
+      return data.nameSw is string && data.nameSw.size() >= 2 && data.nameSw.size() <= 80 &&
+        data.nameEn is string && data.nameEn.size() >= 2 && data.nameEn.size() <= 80 &&
+        data.priceTzs is int && data.priceTzs >= 0 && data.priceTzs <= 50000000 &&
+        data.durationDays is int && data.durationDays >= 1 && data.durationDays <= 3650 &&
+        data.maxProperties is int && data.maxProperties >= 1 && data.maxProperties <= 5000 &&
+        isOptString(data, 'features', 600) &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLandlordSub(data) {
+      return data.landlordId is string && data.landlordId.size() >= 1 && data.landlordId.size() <= 128 &&
+        data.planId is string && data.planId.size() >= 1 && data.planId.size() <= 128 &&
+        data.planName is string && data.planName.size() >= 2 && data.planName.size() <= 80 &&
+        data.status in ['trial', 'active', 'expired', 'suspended'] &&
+        data.startedAt is timestamp &&
+        data.expiresAt is timestamp &&
+        data.createdAt is timestamp &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSubTx(data) {
+      return data.landlordId is string && data.landlordId.size() >= 1 && data.landlordId.size() <= 128 &&
+        data.landlordName is string && data.landlordName.size() >= 1 && data.landlordName.size() <= 100 &&
+        data.planId is string && data.planId.size() >= 1 && data.planId.size() <= 128 &&
+        data.planName is string && data.planName.size() >= 2 && data.planName.size() <= 80 &&
+        data.phoneNumber is string && data.phoneNumber.size() >= 9 && data.phoneNumber.size() <= 20 &&
+        data.provider == 'SELCOM' &&
+        data.channel in ['MPESA', 'TIGOPESA', 'AIRTELMONEY', 'HALOPESA', 'CARD'] &&
+        data.reference is string && data.reference.size() >= 6 && data.reference.size() <= 64 &&
+        data.amountTzs is int && data.amountTzs > 0 && data.amountTzs <= 50000000 &&
+        data.status in ['awaiting_verification', 'completed', 'failed'] &&
+        data.createdAt is timestamp &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNotification(data) {
+      return data.recipientId is string && data.recipientId.size() >= 1 && data.recipientId.size() <= 128 &&
+        data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 600 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+        data.read is bool &&
+        data.createdAt is timestamp &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMessage(data) {
+      return data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100 &&
+        data.recipientId is string && data.recipientId.size() >= 1 && data.recipientId.size() <= 128 &&
+        isOptString(data, 'propertyId', 128) &&
+        isOptString(data, 'propertyTitle', 120) &&
+        data.participantIds is list && data.participantIds.size() == 2 &&
+        data.participantIds[0] is string && data.participantIds[1] is string &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 1200 &&
+        data.createdAt is timestamp &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMaintenance(data) {
+      return data.tenantId is string && data.tenantId.size() >= 1 && data.tenantId.size() <= 128 &&
+        data.tenantName is string && data.tenantName.size() >= 1 && data.tenantName.size() <= 100 &&
+        data.landlordId is string && data.landlordId.size() >= 1 && data.landlordId.size() <= 128 &&
+        data.propertyId is string && data.propertyId.size() >= 1 && data.propertyId.size() <= 128 &&
+        data.propertyTitle is string && data.propertyTitle.size() >= 1 && data.propertyTitle.size() <= 120 &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+        data.description is string && data.description.size() >= 5 && data.description.size() <= 1000 &&
+        data.priority in ['low', 'medium', 'high'] &&
+        data.status in ['open', 'in_progress', 'resolved'] &&
+        data.createdAt is timestamp &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidReview(data) {
+      return data.propertyId is string && data.propertyId.size() >= 1 && data.propertyId.size() <= 128 &&
+        data.tenantId is string && data.tenantId.size() >= 1 && data.tenantId.size() <= 128 &&
+        data.tenantName is string && data.tenantName.size() >= 1 && data.tenantName.size() <= 100 &&
+        data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+        data.comment is string && data.comment.size() >= 2 && data.comment.size() <= 600 &&
+        data.publicVisible is bool &&
+        data.createdAt is timestamp &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminSettings(data) {
+      return data.trialDurationDays is int && data.trialDurationDays >= 1 && data.trialDurationDays <= 90 &&
+        isOptString(data, 'platformAnnouncementSw', 400) &&
+        isOptString(data, 'platformAnnouncementEn', 400) &&
+        data.selcomMode in ['sandbox', 'production'] &&
+        isOptString(data, 'supportPhone', 30) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAuditLog(data) {
+      return data.actorId is string && data.actorId.size() >= 1 && data.actorId.size() <= 128 &&
+        data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 160 &&
+        data.action is string && data.action.size() >= 2 && data.action.size() <= 80 &&
+        data.targetType is string && data.targetType.size() >= 2 && data.targetType.size() <= 60 &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+        data.details is string && data.details.size() <= 600 &&
+        data.createdAt is timestamp &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // --- Collection Rules ---
+
+    // Admins registry (read-only from client; managed server-side)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    // User Profiles
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() && isValidId(userId) && isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().createdAt <= request.time &&
+        incoming().keys().hasAll(['userId', 'fullName', 'email', 'role', 'status', 'language', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'fullName', 'email', 'phone', 'role', 'status', 'region', 'district', 'language', 'createdAt', 'updatedAt']) &&
+        incoming().status == 'active' &&
+        (incoming().role in ['tenant', 'landlord'] || (incoming().role == 'admin' && isAdmin()));
+
+      allow update: if isSignedIn() && isValidId(userId) && isValidUserProfile(incoming()) && (
+        (isAdmin() && incoming().userId == existing().userId && incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'role', 'status', 'region', 'district', 'language', 'updatedAt'])) ||
+        (isOwner(userId) &&
+          incoming().userId == existing().userId &&
+          incoming().email == existing().email &&
+          incoming().role == existing().role &&
+          incoming().status == existing().status &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'region', 'district', 'language', 'updatedAt']))
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // Properties
+    match /properties/{propertyId} {
+      allow get: if isSignedIn() && isValidId(propertyId) && (
+        isAdmin() ||
+        existing().ownerId == request.auth.uid ||
+        (existing().published == true && existing().approvalStatus == 'approved')
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.ownerId == request.auth.uid ||
+        (resource.data.published == true && resource.data.approvalStatus == 'approved')
+      );
+
+      allow create: if isSignedIn() && isValidId(propertyId) && isValidProperty(incoming()) &&
+        incoming().createdAt <= request.time &&
+        incoming().keys().hasAll(['ownerId', 'ownerName', 'title', 'description', 'region', 'district', 'houseType', 'monthlyRentTzs', 'roomsCount', 'availableRooms', 'published', 'approvalStatus', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'ownerName', 'ownerPhone', 'title', 'description', 'region', 'district', 'ward', 'locationText', 'houseType', 'monthlyRentTzs', 'roomsCount', 'availableRooms', 'imageKey', 'amenities', 'published', 'approvalStatus', 'createdAt', 'updatedAt']) &&
+        incoming().ownerId == request.auth.uid &&
+        (isAdmin() || incoming().approvalStatus == 'pending');
+
+      allow update: if isSignedIn() && isValidId(propertyId) && isValidProperty(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt && (
+        (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'region', 'district', 'ward', 'locationText', 'houseType', 'monthlyRentTzs', 'roomsCount', 'availableRooms', 'imageKey', 'amenities', 'published', 'approvalStatus', 'ownerPhone', 'ownerName', 'updatedAt'])) ||
+        (existing().ownerId == request.auth.uid && incoming().approvalStatus == existing().approvalStatus &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'region', 'district', 'ward', 'locationText', 'houseType', 'monthlyRentTzs', 'roomsCount', 'availableRooms', 'imageKey', 'amenities', 'published', 'ownerPhone', 'updatedAt']))
+      );
+
+      allow delete: if isSignedIn() && isValidId(propertyId) && (isAdmin() || existing().ownerId == request.auth.uid);
+
+      // Subcollection: Rooms
+      match /rooms/{roomId} {
+        allow get: if isSignedIn() && isValidId(roomId) && (
+          isAdmin() || existing().ownerId == request.auth.uid || existing().published == true
+        );
+        allow list: if isSignedIn() && (
+          isAdmin() || resource.data.ownerId == request.auth.uid || resource.data.published == true
+        );
+
+        allow create: if isSignedIn() && isValidId(roomId) && isValidRoom(incoming()) &&
+          incoming().createdAt <= request.time &&
+          incoming().propertyId == propertyId &&
+          incoming().keys().hasAll(['ownerId', 'propertyId', 'published', 'roomNumber', 'title', 'monthlyRentTzs', 'occupied', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['ownerId', 'propertyId', 'published', 'roomNumber', 'title', 'monthlyRentTzs', 'occupied', 'description', 'createdAt', 'updatedAt']) &&
+          (isAdmin() || (
+            incoming().ownerId == request.auth.uid &&
+            get(/databases/$(database)/documents/properties/$(propertyId)).data.ownerId == request.auth.uid
+          ));
+
+        allow update: if isSignedIn() && isValidId(roomId) && isValidRoom(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().propertyId == existing().propertyId &&
+          incoming().createdAt == existing().createdAt &&
+          (isAdmin() || existing().ownerId == request.auth.uid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['roomNumber', 'title', 'monthlyRentTzs', 'occupied', 'published', 'description', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(roomId) && (isAdmin() || existing().ownerId == request.auth.uid);
+      }
+    }
+
+    // Rental Applications
+    match /rental_applications/{applicationId} {
+      allow get: if isSignedIn() && isValidId(applicationId) && (
+        isAdmin() || existing().tenantId == request.auth.uid || existing().landlordId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() || resource.data.tenantId == request.auth.uid || resource.data.landlordId == request.auth.uid
+      );
+
+      allow create: if isSignedIn() && isValidId(applicationId) && isValidApplication(incoming()) &&
+        incoming().createdAt <= request.time &&
+        incoming().tenantId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().keys().hasAll(['tenantId', 'tenantName', 'landlordId', 'propertyId', 'propertyTitle', 'monthlyRentTzs', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['tenantId', 'tenantName', 'tenantPhone', 'landlordId', 'propertyId', 'propertyTitle', 'roomTitle', 'monthlyRentTzs', 'moveInDate', 'message', 'status', 'createdAt', 'updatedAt']) &&
+        exists(/databases/$(database)/documents/properties/$(incoming().propertyId)) &&
+        incoming().landlordId == get(/databases/$(database)/documents/properties/$(incoming().propertyId)).data.ownerId;
+
+      allow update: if isSignedIn() && isValidId(applicationId) && isValidApplication(incoming()) &&
+        incoming().tenantId == existing().tenantId &&
+        incoming().landlordId == existing().landlordId &&
+        incoming().propertyId == existing().propertyId &&
+        incoming().createdAt == existing().createdAt && (
+        (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+        (existing().landlordId == request.auth.uid && existing().status == 'pending' &&
+          incoming().status in ['approved', 'rejected'] &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+        (existing().tenantId == request.auth.uid && existing().status == 'pending' &&
+          incoming().status == 'cancelled' &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // Leases
+    match /leases/{leaseId} {
+      allow get: if isSignedIn() && isValidId(leaseId) && (
+        isAdmin() || existing().tenantId == request.auth.uid || existing().landlordId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() || resource.data.tenantId == request.auth.uid || resource.data.landlordId == request.auth.uid
+      );
+
+      allow create: if isSignedIn() && isValidId(leaseId) && isValidLease(incoming()) &&
+        incoming().createdAt <= request.time &&
+        (isAdmin() || incoming().landlordId == request.auth.uid) &&
+        incoming().status == 'active' &&
+        incoming().keys().hasAll(['tenantId', 'tenantName', 'landlordId', 'landlordName', 'propertyId', 'propertyTitle', 'monthlyRentTzs', 'startDate', 'endDate', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['tenantId', 'tenantName', 'landlordId', 'landlordName', 'propertyId', 'propertyTitle', 'roomTitle', 'monthlyRentTzs', 'startDate', 'endDate', 'terms', 'status', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() && isValidId(leaseId) && isValidLease(incoming()) &&
+        incoming().tenantId == existing().tenantId &&
+        incoming().landlordId == existing().landlordId &&
+        incoming().propertyId == existing().propertyId &&
+        incoming().createdAt == existing().createdAt &&
+        (isAdmin() || existing().landlordId == request.auth.uid) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['endDate', 'terms', 'status', 'monthlyRentTzs', 'updatedAt']);
+
+      allow delete: if isAdmin();
+    }
+
+    // Rent Invoices (tenants can ONLY move unpaid/overdue -> pending_payment; only admin/backend marks paid)
+    match /rent_invoices/{invoiceId} {
+      allow get: if isSignedIn() && isValidId(invoiceId) && (
+        isAdmin() || existing().tenantId == request.auth.uid || existing().landlordId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() || resource.data.tenantId == request.auth.uid || resource.data.landlordId == request.auth.uid
+      );
+
+      allow create: if isSignedIn() && isValidId(invoiceId) && isValidInvoice(incoming()) &&
+        incoming().createdAt <= request.time &&
+        (isAdmin() || incoming().landlordId == request.auth.uid) &&
+        incoming().status in ['unpaid', 'overdue'] &&
+        incoming().keys().hasAll(['tenantId', 'tenantName', 'landlordId', 'propertyId', 'propertyTitle', 'periodLabel', 'dueDate', 'amountTzs', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['tenantId', 'tenantName', 'landlordId', 'propertyId', 'propertyTitle', 'leaseId', 'periodLabel', 'dueDate', 'amountTzs', 'status', 'lastPaymentRef', 'paidAt', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() && isValidId(invoiceId) && isValidInvoice(incoming()) &&
+        incoming().tenantId == existing().tenantId &&
+        incoming().landlordId == existing().landlordId &&
+        incoming().propertyId == existing().propertyId &&
+        incoming().createdAt == existing().createdAt && (
+        (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lastPaymentRef', 'paidAt', 'dueDate', 'amountTzs', 'updatedAt'])) ||
+        (existing().landlordId == request.auth.uid && existing().status != 'paid' &&
+          incoming().status in ['unpaid', 'overdue'] &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['dueDate', 'amountTzs', 'status', 'updatedAt'])) ||
+        (existing().tenantId == request.auth.uid && existing().status in ['unpaid', 'overdue'] &&
+          incoming().status == 'pending_payment' &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lastPaymentRef', 'updatedAt']))
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // Rent Payments (Selcom logs: mobile client can ONLY create awaiting_verification; admin/webhook marks completed/failed)
+    match /rent_payments/{paymentId} {
+      allow get: if isSignedIn() && isValidId(paymentId) && (
+        isAdmin() || existing().tenantId == request.auth.uid || existing().landlordId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() || resource.data.tenantId == request.auth.uid || resource.data.landlordId == request.auth.uid
+      );
+
+      allow create: if isSignedIn() && isValidId(paymentId) && isValidRentPayment(incoming()) &&
+        incoming().createdAt <= request.time &&
+        incoming().tenantId == request.auth.uid &&
+        incoming().provider == 'SELCOM' &&
+        incoming().status == 'awaiting_verification' &&
+        incoming().keys().hasAll(['tenantId', 'tenantName', 'landlordId', 'invoiceId', 'propertyTitle', 'periodLabel', 'phoneNumber', 'provider', 'channel', 'reference', 'amountTzs', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['tenantId', 'tenantName', 'landlordId', 'invoiceId', 'propertyTitle', 'periodLabel', 'phoneNumber', 'provider', 'channel', 'reference', 'amountTzs', 'status', 'receiptNumber', 'note', 'createdAt', 'updatedAt']) &&
+        exists(/databases/$(database)/documents/rent_invoices/$(incoming().invoiceId)) &&
+        get(/databases/$(database)/documents/rent_invoices/$(incoming().invoiceId)).data.tenantId == request.auth.uid;
+
+      allow update: if isSignedIn() && isValidId(paymentId) && isValidRentPayment(incoming()) &&
+        isAdmin() &&
+        incoming().tenantId == existing().tenantId &&
+        incoming().landlordId == existing().landlordId &&
+        incoming().invoiceId == existing().invoiceId &&
+        incoming().reference == existing().reference &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'receiptNumber', 'note', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // Subscription Plans
+    match /subscription_plans/{planId} {
+      allow get: if isSignedIn() && isValidId(planId) && (isAdmin() || existing().active == true);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.active == true);
+      allow create: if isAdmin() && isValidId(planId) && isValidPlan(incoming()) &&
+        incoming().createdAt <= request.time &&
+        incoming().keys().hasAll(['nameSw', 'nameEn', 'priceTzs', 'durationDays', 'maxProperties', 'active', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['nameSw', 'nameEn', 'priceTzs', 'durationDays', 'maxProperties', 'features', 'active', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(planId) && isValidPlan(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['nameSw', 'nameEn', 'priceTzs', 'durationDays', 'maxProperties', 'features', 'active', 'updatedAt']);
+      allow delete: if isAdmin();
+    }
+
+    // Landlord Subscriptions
+    match /landlord_subscriptions/{landlordId} {
+      allow get: if isSignedIn() && isValidId(landlordId) && (isOwner(landlordId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(landlordId) && isValidLandlordSub(incoming()) &&
+        incoming().createdAt <= request.time &&
+        incoming().landlordId == landlordId &&
+        incoming().keys().hasAll(['landlordId', 'planId', 'planName', 'status', 'startedAt', 'expiresAt', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['landlordId', 'planId', 'planName', 'status', 'startedAt', 'expiresAt', 'createdAt', 'updatedAt']) && (
+        isAdmin() ||
+        (isOwner(landlordId) && incoming().status == 'trial' && incoming().planId == 'free_trial' &&
+          incoming().expiresAt <= request.time + duration.value(90, 'd'))
+      );
+      allow update: if isAdmin() && isValidId(landlordId) && isValidLandlordSub(incoming()) &&
+        incoming().landlordId == existing().landlordId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['planId', 'planName', 'status', 'startedAt', 'expiresAt', 'updatedAt']);
+      allow delete: if isAdmin();
+    }
+
+    // Subscription Transactions (Selcom)
+    match /subscription_transactions/{txId} {
+      allow get: if isSignedIn() && isValidId(txId) && (isAdmin() || existing().landlordId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.landlordId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(txId) && isValidSubTx(incoming()) &&
+        incoming().createdAt <= request.time &&
+        incoming().landlordId == request.auth.uid &&
+        incoming().provider == 'SELCOM' &&
+        incoming().status == 'awaiting_verification' &&
+        incoming().keys().hasAll(['landlordId', 'landlordName', 'planId', 'planName', 'phoneNumber', 'provider', 'channel', 'reference', 'amountTzs', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['landlordId', 'landlordName', 'planId', 'planName', 'phoneNumber', 'provider', 'channel', 'reference', 'amountTzs', 'status', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(txId) && isValidSubTx(incoming()) &&
+        incoming().landlordId == existing().landlordId &&
+        incoming().reference == existing().reference &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Notifications
+    match /notifications/{notifId} {
+      allow get: if isSignedIn() && isValidId(notifId) && (isAdmin() || existing().recipientId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.recipientId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(notifId) && isValidNotification(incoming()) &&
+        incoming().createdAt <= request.time &&
+        (isAdmin() || incoming().senderId == request.auth.uid) &&
+        incoming().keys().hasAll(['recipientId', 'senderId', 'title', 'body', 'category', 'read', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['recipientId', 'senderId', 'title', 'body', 'category', 'read', 'createdAt', 'updatedAt']);
+      allow update: if isSignedIn() && isValidId(notifId) && isValidNotification(incoming()) &&
+        incoming().recipientId == existing().recipientId &&
+        incoming().senderId == existing().senderId &&
+        incoming().createdAt == existing().createdAt &&
+        (isAdmin() || existing().recipientId == request.auth.uid) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+      allow delete: if isAdmin() || (isSignedIn() && existing().recipientId == request.auth.uid);
+    }
+
+    // Messages
+    match /messages/{messageId} {
+      allow get: if isSignedIn() && isValidId(messageId) && (
+        isAdmin() || request.auth.uid in existing().participantIds
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() || request.auth.uid in resource.data.participantIds
+      );
+      allow create: if isSignedIn() && isValidId(messageId) && isValidMessage(incoming()) &&
+        incoming().createdAt <= request.time &&
+        incoming().senderId == request.auth.uid &&
+        request.auth.uid in incoming().participantIds &&
+        incoming().recipientId in incoming().participantIds &&
+        incoming().keys().hasAll(['senderId', 'senderName', 'recipientId', 'participantIds', 'body', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['senderId', 'senderName', 'recipientId', 'propertyId', 'propertyTitle', 'participantIds', 'body', 'createdAt', 'updatedAt']);
+      allow update, delete: if isAdmin();
+    }
+
+    // Maintenance Requests
+    match /maintenance_requests/{reqId} {
+      allow get: if isSignedIn() && isValidId(reqId) && (
+        isAdmin() || existing().tenantId == request.auth.uid || existing().landlordId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() || resource.data.tenantId == request.auth.uid || resource.data.landlordId == request.auth.uid
+      );
+      allow create: if isSignedIn() && isValidId(reqId) && isValidMaintenance(incoming()) &&
+        incoming().createdAt <= request.time &&
+        incoming().tenantId == request.auth.uid &&
+        incoming().status == 'open' &&
+        incoming().keys().hasAll(['tenantId', 'tenantName', 'landlordId', 'propertyId', 'propertyTitle', 'title', 'description', 'priority', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['tenantId', 'tenantName', 'landlordId', 'propertyId', 'propertyTitle', 'title', 'description', 'priority', 'status', 'createdAt', 'updatedAt']);
+      allow update: if isSignedIn() && isValidId(reqId) && isValidMaintenance(incoming()) &&
+        incoming().tenantId == existing().tenantId &&
+        incoming().landlordId == existing().landlordId &&
+        incoming().propertyId == existing().propertyId &&
+        incoming().createdAt == existing().createdAt &&
+        (isAdmin() || existing().landlordId == request.auth.uid) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'priority', 'updatedAt']);
+      allow delete: if isAdmin();
+    }
+
+    // Property Reviews
+    match /reviews/{reviewId} {
+      allow get: if isSignedIn() && isValidId(reviewId) && (
+        isAdmin() || existing().publicVisible == true || existing().tenantId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() || resource.data.publicVisible == true || resource.data.tenantId == request.auth.uid
+      );
+      allow create: if isSignedIn() && isValidId(reviewId) && isValidReview(incoming()) &&
+        incoming().createdAt <= request.time &&
+        incoming().tenantId == request.auth.uid &&
+        incoming().publicVisible == true &&
+        incoming().keys().hasAll(['propertyId', 'tenantId', 'tenantName', 'rating', 'comment', 'publicVisible', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['propertyId', 'tenantId', 'tenantName', 'rating', 'comment', 'publicVisible', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(reviewId) && isValidReview(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['publicVisible', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(reviewId) && (isAdmin() || existing().tenantId == request.auth.uid);
+    }
+
+    // Admin Settings
+    match /admin_settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId);
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(settingId) && isValidAdminSettings(incoming()) &&
+        incoming().keys().hasAll(['trialDurationDays', 'selcomMode', 'updatedAt']) &&
+        incoming().keys().hasOnly(['trialDurationDays', 'platformAnnouncementSw', 'platformAnnouncementEn', 'selcomMode', 'supportPhone', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Immutable Audit Logs
+    match /audit_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(logId) && isValidAuditLog(incoming()) &&
+        incoming().createdAt <= request.time &&
+        incoming().actorId == request.auth.uid &&
+        incoming().keys().hasAll(['actorId', 'actorEmail', 'action', 'targetType', 'targetId', 'details', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['actorId', 'actorEmail', 'action', 'targetType', 'targetId', 'details', 'createdAt', 'updatedAt']);
+      allow update, delete: if false;
+    }
+  }
+}

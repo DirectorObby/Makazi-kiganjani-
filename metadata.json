@@ -1,0 +1,6 @@
+{
+  "name": "Makazi Kiganjani",
+  "description": "Jukwaa la usimamizi wa nyumba za kupanga nchini Tanzania linalounganisha wapangaji, wenye nyumba, na wasimamizi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

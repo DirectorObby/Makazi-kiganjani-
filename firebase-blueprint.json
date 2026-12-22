@@ -1,0 +1,374 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Authenticated user account and role metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fullName": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "role": { "type": "string", "enum": ["tenant", "landlord", "admin"] },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "region": { "type": "string" },
+        "district": { "type": "string" },
+        "language": { "type": "string", "enum": ["sw", "en"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "fullName", "email", "role", "status", "language", "createdAt", "updatedAt"]
+    },
+    "Property": {
+      "title": "Property",
+      "description": "Rental housing listing managed by a landlord.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "ownerPhone": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "region": { "type": "string" },
+        "district": { "type": "string" },
+        "ward": { "type": "string" },
+        "locationText": { "type": "string" },
+        "houseType": { "type": "string" },
+        "monthlyRentTzs": { "type": "integer" },
+        "roomsCount": { "type": "integer" },
+        "availableRooms": { "type": "integer" },
+        "imageKey": { "type": "string" },
+        "amenities": { "type": "string" },
+        "published": { "type": "boolean" },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "ownerName", "title", "description", "region", "district", "houseType", "monthlyRentTzs", "roomsCount", "availableRooms", "published", "approvalStatus", "createdAt", "updatedAt"]
+    },
+    "Room": {
+      "title": "Room",
+      "description": "Individual room or unit within a property.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "propertyId": { "type": "string" },
+        "published": { "type": "boolean" },
+        "roomNumber": { "type": "string" },
+        "title": { "type": "string" },
+        "monthlyRentTzs": { "type": "integer" },
+        "occupied": { "type": "boolean" },
+        "description": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "propertyId", "published", "roomNumber", "title", "monthlyRentTzs", "occupied", "createdAt", "updatedAt"]
+    },
+    "RentalApplication": {
+      "title": "Rental Application",
+      "description": "Tenant application for a house or room.",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string" },
+        "tenantName": { "type": "string" },
+        "tenantPhone": { "type": "string" },
+        "landlordId": { "type": "string" },
+        "propertyId": { "type": "string" },
+        "propertyTitle": { "type": "string" },
+        "roomTitle": { "type": "string" },
+        "monthlyRentTzs": { "type": "integer" },
+        "moveInDate": { "type": "string" },
+        "message": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tenantId", "tenantName", "landlordId", "propertyId", "propertyTitle", "monthlyRentTzs", "status", "createdAt", "updatedAt"]
+    },
+    "Lease": {
+      "title": "Lease Agreement",
+      "description": "Rental agreement between landlord and tenant.",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string" },
+        "tenantName": { "type": "string" },
+        "landlordId": { "type": "string" },
+        "landlordName": { "type": "string" },
+        "propertyId": { "type": "string" },
+        "propertyTitle": { "type": "string" },
+        "roomTitle": { "type": "string" },
+        "monthlyRentTzs": { "type": "integer" },
+        "startDate": { "type": "string" },
+        "endDate": { "type": "string" },
+        "terms": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "ended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tenantId", "tenantName", "landlordId", "landlordName", "propertyId", "propertyTitle", "monthlyRentTzs", "startDate", "endDate", "status", "createdAt", "updatedAt"]
+    },
+    "RentInvoice": {
+      "title": "Rent Invoice",
+      "description": "Monthly rent invoice generated by landlord.",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string" },
+        "tenantName": { "type": "string" },
+        "landlordId": { "type": "string" },
+        "propertyId": { "type": "string" },
+        "propertyTitle": { "type": "string" },
+        "leaseId": { "type": "string" },
+        "periodLabel": { "type": "string" },
+        "dueDate": { "type": "string" },
+        "amountTzs": { "type": "integer" },
+        "status": { "type": "string", "enum": ["unpaid", "pending_payment", "paid", "overdue"] },
+        "lastPaymentRef": { "type": "string" },
+        "paidAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tenantId", "tenantName", "landlordId", "propertyId", "propertyTitle", "periodLabel", "dueDate", "amountTzs", "status", "createdAt", "updatedAt"]
+    },
+    "RentPayment": {
+      "title": "Rent Payment",
+      "description": "Selcom payment request and receipt verified server-side or by admin reconciliation.",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string" },
+        "tenantName": { "type": "string" },
+        "landlordId": { "type": "string" },
+        "invoiceId": { "type": "string" },
+        "propertyTitle": { "type": "string" },
+        "periodLabel": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "provider": { "type": "string", "enum": ["SELCOM"] },
+        "channel": { "type": "string", "enum": ["MPESA", "TIGOPESA", "AIRTELMONEY", "HALOPESA", "CARD"] },
+        "reference": { "type": "string" },
+        "amountTzs": { "type": "integer" },
+        "status": { "type": "string", "enum": ["awaiting_verification", "completed", "failed"] },
+        "receiptNumber": { "type": "string" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tenantId", "tenantName", "landlordId", "invoiceId", "propertyTitle", "periodLabel", "phoneNumber", "provider", "channel", "reference", "amountTzs", "status", "createdAt", "updatedAt"]
+    },
+    "SubscriptionPlan": {
+      "title": "Subscription Plan",
+      "description": "Admin-defined landlord subscription plan priced in TZS.",
+      "type": "object",
+      "properties": {
+        "nameSw": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "priceTzs": { "type": "integer" },
+        "durationDays": { "type": "integer" },
+        "maxProperties": { "type": "integer" },
+        "features": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nameSw", "nameEn", "priceTzs", "durationDays", "maxProperties", "active", "createdAt", "updatedAt"]
+    },
+    "LandlordSubscription": {
+      "title": "Landlord Subscription",
+      "description": "Tracks trial and paid subscription status for a landlord.",
+      "type": "object",
+      "properties": {
+        "landlordId": { "type": "string" },
+        "planId": { "type": "string" },
+        "planName": { "type": "string" },
+        "status": { "type": "string", "enum": ["trial", "active", "expired", "suspended"] },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["landlordId", "planId", "planName", "status", "startedAt", "expiresAt", "createdAt", "updatedAt"]
+    },
+    "SubscriptionTransaction": {
+      "title": "Subscription Transaction",
+      "description": "Selcom payment log for landlord subscription plans.",
+      "type": "object",
+      "properties": {
+        "landlordId": { "type": "string" },
+        "landlordName": { "type": "string" },
+        "planId": { "type": "string" },
+        "planName": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "provider": { "type": "string", "enum": ["SELCOM"] },
+        "channel": { "type": "string", "enum": ["MPESA", "TIGOPESA", "AIRTELMONEY", "HALOPESA", "CARD"] },
+        "reference": { "type": "string" },
+        "amountTzs": { "type": "integer" },
+        "status": { "type": "string", "enum": ["awaiting_verification", "completed", "failed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["landlordId", "landlordName", "planId", "planName", "phoneNumber", "provider", "channel", "reference", "amountTzs", "status", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "Notification",
+      "description": "User notification record.",
+      "type": "object",
+      "properties": {
+        "recipientId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "category": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientId", "senderId", "title", "body", "category", "read", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "Message",
+      "description": "Direct message between tenant and landlord.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "recipientId": { "type": "string" },
+        "propertyId": { "type": "string" },
+        "propertyTitle": { "type": "string" },
+        "participantIds": { "type": "array" },
+        "body": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "senderName", "recipientId", "participantIds", "body", "createdAt", "updatedAt"]
+    },
+    "MaintenanceRequest": {
+      "title": "Maintenance Request",
+      "description": "Repair or maintenance issue submitted by tenant.",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string" },
+        "tenantName": { "type": "string" },
+        "landlordId": { "type": "string" },
+        "propertyId": { "type": "string" },
+        "propertyTitle": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+        "status": { "type": "string", "enum": ["open", "in_progress", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tenantId", "tenantName", "landlordId", "propertyId", "propertyTitle", "title", "description", "priority", "status", "createdAt", "updatedAt"]
+    },
+    "PropertyReview": {
+      "title": "Property Review",
+      "description": "Tenant rating and review for a property.",
+      "type": "object",
+      "properties": {
+        "propertyId": { "type": "string" },
+        "tenantId": { "type": "string" },
+        "tenantName": { "type": "string" },
+        "rating": { "type": "integer" },
+        "comment": { "type": "string" },
+        "publicVisible": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["propertyId", "tenantId", "tenantName", "rating", "comment", "publicVisible", "createdAt", "updatedAt"]
+    },
+    "AdminSettings": {
+      "title": "Admin Settings",
+      "description": "Global platform settings controlled by admin.",
+      "type": "object",
+      "properties": {
+        "trialDurationDays": { "type": "integer" },
+        "platformAnnouncementSw": { "type": "string" },
+        "platformAnnouncementEn": { "type": "string" },
+        "selcomMode": { "type": "string", "enum": ["sandbox", "production"] },
+        "supportPhone": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["trialDurationDays", "selcomMode", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "Audit Log",
+      "description": "Immutable log of administrative actions.",
+      "type": "object",
+      "properties": {
+        "actorId": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "action": { "type": "string" },
+        "targetType": { "type": "string" },
+        "targetId": { "type": "string" },
+        "details": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorId", "actorEmail", "action", "targetType", "targetId", "details", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles and RBAC metadata"
+    },
+    "/properties/{propertyId}": {
+      "schema": { "$ref": "#/entities/Property" },
+      "description": "Rental housing listings"
+    },
+    "/properties/{propertyId}/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Rooms inside rental properties"
+    },
+    "/rental_applications/{applicationId}": {
+      "schema": { "$ref": "#/entities/RentalApplication" },
+      "description": "Tenant rental applications"
+    },
+    "/leases/{leaseId}": {
+      "schema": { "$ref": "#/entities/Lease" },
+      "description": "Rental lease agreements"
+    },
+    "/rent_invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/RentInvoice" },
+      "description": "Monthly rent invoices"
+    },
+    "/rent_payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/RentPayment" },
+      "description": "Selcom rent payment logs"
+    },
+    "/subscription_plans/{planId}": {
+      "schema": { "$ref": "#/entities/SubscriptionPlan" },
+      "description": "Admin-managed subscription plans"
+    },
+    "/landlord_subscriptions/{landlordId}": {
+      "schema": { "$ref": "#/entities/LandlordSubscription" },
+      "description": "Landlord trial and active subscription status"
+    },
+    "/subscription_transactions/{txId}": {
+      "schema": { "$ref": "#/entities/SubscriptionTransaction" },
+      "description": "Selcom subscription payment logs"
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "Per-user notifications"
+    },
+    "/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Tenant-landlord chat messages"
+    },
+    "/maintenance_requests/{reqId}": {
+      "schema": { "$ref": "#/entities/MaintenanceRequest" },
+      "description": "Tenant maintenance requests"
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/PropertyReview" },
+      "description": "Property ratings and reviews"
+    },
+    "/admin_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AdminSettings" },
+      "description": "Platform settings"
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable admin audit logs"
+    }
+  }
+}
